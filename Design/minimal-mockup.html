@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HabitGate Minimal</title>
+<style>
+  /* Accent comes from System Settings on a Mac; the swatches above the window stand in for that. */
+  :root {
+    --accent: #007AFF;
+    --on-accent: #FFFFFF;
+    --canvas: #F5F5F7;
+    --surface: #FFFFFF;
+    --ink: #1D1D1F;
+    --soft: #6E6E73;
+    --line: #D8D8DE;
+    --track: #DCDCE1;
+    --done: #1F8A55;
+    --lock: #C9353B;
+    --button: rgba(0, 0, 0, 0.06);
+    --button-hover: rgba(0, 0, 0, 0.10);
+    --hover: rgba(0, 0, 0, 0.035);
+    --glass: rgba(255, 255, 255, 0.55);
+    --glass-edge: rgba(255, 255, 255, 0.9);
+    --glass-shade: rgba(0, 0, 0, 0.10);
+    --window-shadow: 0 0 0 0.5px rgba(0,0,0,.14), 0 24px 60px rgba(0,0,0,.16);
+    --scale: 1;
+  }
+  :root[data-theme="dark"] {
+    --canvas: #1E1E20; --surface: #2C2C2E; --ink: #F5F5F7; --soft: #A1A1A6; --line: #46464A; --track: #4A4A4E;
+    --done: #3DD68C; --lock: #FF6B70;
+    --button: rgba(255,255,255,0.10); --button-hover: rgba(255,255,255,0.16); --hover: rgba(255,255,255,0.04);
+    --glass: rgba(60, 60, 64, 0.55); --glass-edge: rgba(255,255,255,0.22); --glass-shade: rgba(0,0,0,0.35);
+    --window-shadow: 0 0 0 0.5px rgba(255,255,255,.14), 0 24px 60px rgba(0,0,0,.55);
+  }
+  /* Increase Contrast: hairlines and tracks become clearly visible lines. */
+  :root[data-contrast="more"] { --line: #8E8E93; --track: #8E8E93; --soft: #48484A; --glass: rgba(255,255,255,.92); }
+  :root[data-theme="dark"][data-contrast="more"] { --line: #98989D; --track: #98989D; --soft: #D1D1D6; --glass: rgba(44,44,46,.96); }
+
+  /* macOS text styles, multiplied by HabitGate's text-size setting. */
+  :root {
+    --large-title: calc(26px * var(--scale));
+    --title3: calc(15px * var(--scale));
+    --headline: calc(13px * var(--scale));
+    --body: calc(13px * var(--scale));
+    --callout: calc(12px * var(--scale));
+    --subhead: calc(11px * var(--scale));
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: 28px 16px 40px; color: var(--ink);
+    display: grid; justify-items: center; align-content: start; gap: 14px;
+    background: linear-gradient(160deg, #b9c3d6, #e4e1ec);
+    font: var(--body)/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  :root[data-theme="dark"] body { background: linear-gradient(160deg, #161821, #2b2734); }
+
+  /* Demo controls (not part of the app) */
+  .demo { width: 100%; max-width: 1080px; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; color: var(--soft); font-size: 12px; }
+  .demo p { margin: 0; flex: 1 1 320px; }
+  .demo fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: 6px; align-items: center; }
+  .demo legend { float: left; margin-right: 6px; }
+  .swatch { width: 16px; height: 16px; border-radius: 50%; border: 0; background: var(--c); cursor: pointer; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.2); }
+  .swatch[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .demo .pill { font: inherit; color: var(--ink); background: var(--surface); border: 0; border-radius: 6px; padding: 4px 10px; box-shadow: 0 0 0 .5px var(--line); cursor: pointer; }
+  .demo .pill[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+
+  /* The window: content runs edge to edge; the sidebar floats on top of it as Liquid Glass. */
+  .window { position: relative; width: 100%; max-width: 1080px; height: 720px; border-radius: 14px; overflow: hidden;
+    background: var(--canvas); box-shadow: var(--window-shadow); }
+
+  .glass { background: var(--glass); backdrop-filter: blur(24px) saturate(1.8); -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    box-shadow: inset 0 0.5px 0 var(--glass-edge), 0 0 0 0.5px var(--glass-shade), 0 6px 18px var(--glass-shade); }
+
+  .sidebar { position: absolute; z-index: 3; top: 8px; bottom: 8px; left: 8px; width: 212px; border-radius: 18px;
+    padding: 52px 10px 12px; transition: transform .35s cubic-bezier(.3,.7,.2,1), opacity .25s; }
+  .window.no-sidebar .sidebar { transform: translateX(-230px); opacity: 0; }
+  .nav { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .nav button { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 8px;
+    padding: 5px 9px; border-radius: 8px; font-size: var(--body); color: var(--ink); cursor: default; }
+  .nav button:hover { background: var(--hover); }
+  .nav button[aria-current="page"] { background: var(--accent); color: var(--on-accent); }
+  .nav button[aria-current="page"] .count { color: var(--on-accent); opacity: .85; }
+  .nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .nav svg { width: 16px; height: 16px; flex: none; }
+  .count { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-nums; font-size: var(--callout); }
+
+  .lights { position: absolute; z-index: 5; top: 21px; left: 23px; display: flex; gap: 8px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; background: #FF5F57; }
+  .lights i:nth-child(2) { background: #FEBC2E; } .lights i:nth-child(3) { background: #28C840; }
+
+  /* Toolbar: title on the left, actions on the right, each a Liquid Glass control drawn by macOS. */
+  .toolbar { position: absolute; z-index: 4; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center;
+    gap: 10px; padding: 0 14px 0 96px; pointer-events: none; }
+  .toolbar > * { pointer-events: auto; }
+  .tb-btn { all: unset; height: 30px; min-width: 30px; padding: 0 10px; border-radius: 15px; display: inline-flex; align-items: center;
+    justify-content: center; gap: 6px; font-size: var(--body); font-weight: 500; color: var(--ink); cursor: default; }
+  .tb-btn svg { width: 16px; height: 16px; }
+  .tb-btn:active { transform: scale(.96); }
+  .tb-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tb-title { font-size: var(--title3); font-weight: 600; margin-left: 132px; transition: margin .35s cubic-bezier(.3,.7,.2,1); }
+  .window.no-sidebar .tb-title { margin-left: 4px; }
+  .tb-spacer { flex: 1; }
+  .tb-group { display: inline-flex; border-radius: 15px; }
+  .tb-group .tb-btn + .tb-btn { border-left: .5px solid var(--glass-shade); border-radius: 0 15px 15px 0; }
+  .tb-group .tb-btn:first-child:not(:last-child) { border-radius: 15px 0 0 15px; }
+
+  main { position: absolute; inset: 0; overflow: auto; padding: 72px 40px 48px calc(212px + 8px + 48px);
+    transition: padding .35s cubic-bezier(.3,.7,.2,1); }
+  .window.no-sidebar main { padding-left: 48px; }
+  .page { max-width: 680px; margin: 0 auto; }
+  .page[hidden] { display: none; }
+
+  .date { color: var(--soft); font-size: var(--body); margin: 0 0 4px; }
+  h1 { font-size: var(--large-title); line-height: 1.15; letter-spacing: -0.015em; font-weight: 700; margin: 0 0 18px; text-wrap: balance; }
+
+  /* The signature: one segment per habit. When the last fills, the gaps close and the gate opens. */
+  .gate { display: flex; gap: 4px; height: 6px; margin: 0 0 6px; transition: gap .5s cubic-bezier(.3,.7,.2,1); }
+  .gate span { flex: 1; border-radius: 3px; background: var(--track); overflow: hidden; position: relative; }
+  .gate span::after { content: ""; position: absolute; inset: 0; width: var(--f, 0%); background: var(--accent); border-radius: inherit;
+    transition: width .5s cubic-bezier(.3,.7,.2,1), background .4s; }
+  .gate.open { gap: 0; }
+  .gate.open span::after { background: var(--done); }
+  .gate-label { color: var(--soft); font-size: var(--callout); margin: 0 0 32px; font-variant-numeric: tabular-nums; }
+
+  h2 { font-size: var(--headline); font-weight: 600; margin: 0 0 8px 2px; }
+  .group { background: var(--surface); border-radius: 10px; box-shadow: 0 0 0 .5px var(--line); margin: 0 0 28px; padding: 4px; outline: none; }
+  .row { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 7px;
+    position: relative; cursor: default; user-select: none; }
+  .row + .row::before { content: ""; position: absolute; top: -1px; left: 50px; right: 10px; border-top: .5px solid var(--line); }
+  .row:hover { background: var(--hover); }
+  /* Selection: a filled row, like every Mac list. Grey when the list isn't focused. */
+  .row[aria-selected="true"] { background: var(--button); }
+  .row[aria-selected="true"]::before, .row[aria-selected="true"] + .row::before { opacity: 0; }
+  .group:focus-visible .row[aria-selected="true"], .group.focused .row[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+  .group.focused .row[aria-selected="true"] .meta, .group.focused .row[aria-selected="true"] .status { color: var(--on-accent); opacity: .85; }
+  .group.focused .row[aria-selected="true"] .bar { background: rgba(255,255,255,.35); }
+  .group.focused .row[aria-selected="true"] .bar i { background: var(--on-accent); }
+  .group.focused .row[aria-selected="true"] .btn { background: rgba(255,255,255,.22); color: var(--on-accent); }
+  .group.focused .row[aria-selected="true"] .sym { color: var(--on-accent); }
+
+  .emoji { font-size: calc(19px * var(--scale)); text-align: center; }
+  .name { font-size: var(--body); font-weight: 600; }
+  .meta { color: var(--soft); font-size: var(--callout); font-variant-numeric: tabular-nums; margin-top: 1px; }
+  .bar { height: 4px; border-radius: 2px; background: var(--track); margin-top: 6px; max-width: 240px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .45s cubic-bezier(.3,.7,.2,1); }
+  .row.done .bar i { background: var(--done); }
+
+  /* Standard bordered capsule buttons: macOS supplies hover, press and focus. */
+  .btn { font: inherit; font-size: var(--body); font-weight: 500; color: var(--ink); background: var(--button); border: 0;
+    border-radius: 999px; padding: 4px 12px; cursor: default; white-space: nowrap; }
+  .btn:hover { background: var(--button-hover); }
+  .btn:active { transform: scale(.97); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn.key { background: color-mix(in srgb, #F5A623 26%, transparent); }
+  .status { color: var(--soft); font-size: var(--callout); display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+  .status.ok { color: var(--done); }
+  .status svg { width: 13px; height: 13px; }
+
+  /* Locks carry a symbol and words; colour is only a hint. */
+  .sym { width: 20px; height: 20px; justify-self: center; color: var(--lock); }
+  .sym.open { color: var(--done); }
+
+  .week-head { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 10px 0; }
+  .big { font-family: ui-rounded, "SF Pro Rounded", -apple-system, system-ui; font-weight: 600; font-size: calc(22px * var(--scale)); }
+  .week { display: flex; align-items: flex-end; gap: 10px; height: 76px; padding: 12px 10px 8px; }
+  .week div { flex: 1; display: grid; justify-items: center; gap: 6px; color: var(--soft); font-size: var(--subhead); }
+  .week b { width: 100%; max-width: 22px; border-radius: 3px; background: var(--track); }
+  .week .today b { background: var(--accent); }
+
+  /* Right-click menu (stands in for the native one) */
+  .menu { position: fixed; z-index: 10; min-width: 200px; padding: 5px; border-radius: 10px; font-size: var(--body); }
+  .menu[hidden] { display: none; }
+  .menu button { all: unset; display: block; width: 100%; box-sizing: border-box; padding: 3px 10px; border-radius: 5px; color: var(--ink); }
+  .menu button:hover, .menu button:focus { background: var(--accent); color: var(--on-accent); }
+  .menu hr { border: 0; border-top: .5px solid var(--line); margin: 5px 6px; }
+  .menu .danger { color: var(--lock); }
+
+  .heat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 9px); gap: 3px; padding: 6px 10px 10px; overflow: hidden; }
+  .heat i { width: 9px; height: 9px; border-radius: 2px; background: var(--track); }
+  .hrow { padding: 8px 10px 2px; display: flex; justify-content: space-between; align-items: baseline; }
+  .note { color: var(--soft); font-size: var(--body); }
+
+  @media (prefers-reduced-motion: reduce) { *, *::after { transition: none !important; } }
+  @media (max-width: 760px) {
+    .window { height: auto; min-height: 640px; }
+    .sidebar { display: none; }
+    main { position: static; padding: 72px 18px 32px; }
+    .tb-title { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="demo" aria-label="Mockup controls">
+  <p>Mockup only. Click a row to select it, use the arrow keys, press Return or Space to log, right-click for more.</p>
+  <fieldset><legend>Accent</legend>
+    <button class="swatch" style="--c:#007AFF" data-accent="#007AFF" aria-label="Blue" aria-pressed="true"></button>
+    <button class="swatch" style="--c:#A550A7" data-accent="#A550A7" aria-label="Purple" aria-pressed="false"></button>
+    <button class="swatch" style="--c:#F74F9E" data-accent="#E0347F" aria-label="Pink" aria-pressed="false"></button>
+    <button class="swatch" style="--c:#F7821B" data-accent="#D96A00" aria-label="Orange" aria-pressed="false"></button>
+    <button class="swatch" style="--c:#62BA46" data-accent="#3E8E2A" aria-label="Green" aria-pressed="false"></button>
+    <button class="swatch" style="--c:#8C8C8C" data-accent="#6E6E73" aria-label="Graphite" aria-pressed="false"></button>
+  </fieldset>
+  <button class="pill" id="theme" type="button" aria-pressed="false">Dark</button>
+  <button class="pill" id="contrast" type="button" aria-pressed="false">Increase contrast</button>
+  <button class="pill" id="size" type="button">Text size 100%</button>
+</div>
+
+<div class="window" id="win" role="application" aria-label="HabitGate">
+  <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <nav class="sidebar glass" aria-label="Sidebar">
+    <ul class="nav">
+      <li><button data-page="today" aria-current="page">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg>
+        Today</button></li>
+      <li><button data-page="habits">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>
+        Habits <span class="count" id="leftCount"></span></button></li>
+      <li><button data-page="blocks">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+        Blocks <span class="count" id="lockCount"></span></button></li>
+      <li><button data-page="time">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>
+        Screen Time</button></li>
+    </ul>
+  </nav>
+
+  <header class="toolbar">
+    <button class="tb-btn glass" id="sidebarBtn" type="button" aria-label="Hide sidebar" title="Hide Sidebar (⌃⌘S)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg>
+    </button>
+    <span class="tb-title" id="tbTitle">Today</span>
+    <span class="tb-spacer"></span>
+    <span class="tb-group glass">
+      <button class="tb-btn" type="button" id="newBtn" title="New Habit (⌘N)">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3v10M3 8h10"/></svg><span id="newLabel">New Habit</span>
+      </button>
+    </span>
+  </header>
+
+  <main>
+    <section class="page" id="today" aria-labelledby="headline">
+      <p class="date">Friday, 13 November</p>
+      <h1 id="headline"></h1>
+      <div class="gate" id="gate" role="progressbar" aria-label="Habits done today"></div>
+      <p class="gate-label" id="gateLabel"></p>
+
+      <h2 id="habitsHead">Habits</h2>
+      <div class="group" id="habitList" role="listbox" tabindex="0" aria-labelledby="habitsHead"></div>
+
+      <h2 id="blocksHead">Blocks</h2>
+      <div class="group" id="blockList" role="listbox" tabindex="0" aria-labelledby="blocksHead"></div>
+
+      <h2>Screen Time</h2>
+      <div class="group">
+        <div class="week-head"><span><span class="big">47m</span> <span class="meta">today</span></span><span class="meta">2h 10m daily average</span></div>
+        <div class="week" aria-label="Screen time this week">
+          <div><b style="height:30px"></b>S</div><div><b style="height:34px"></b>S</div><div><b style="height:28px"></b>M</div>
+          <div><b style="height:44px"></b>T</div><div><b style="height:26px"></b>W</div><div><b style="height:18px"></b>T</div>
+          <div class="today"><b style="height:9px"></b>F</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="habits" hidden>
+      <p class="date">Last 26 weeks</p>
+      <h1>Habits</h1>
+      <div id="historyList"></div>
+    </section>
+    <section class="page" id="blocks" hidden>
+      <p class="date">Two blocks</p>
+      <h1>Blocks</h1>
+      <p class="note">The same rows as on Today, with Edit on the right. New Block lives in the toolbar.</p>
+    </section>
+    <section class="page" id="time" hidden>
+      <p class="date">From macOS Screen Time</p>
+      <h1>Screen Time</h1>
+      <p class="note">The week chart from Today at full width, then Apps and Websites as two plain lists.</p>
+    </section>
+  </main>
+</div>
+
+<div class="menu glass" id="menu" role="menu" hidden></div>
+
+<script>
+  const habits = [
+    { id: "read", emoji: "📚", name: "Read", kind: "count", target: 10, unit: "pages", p: 4, step: 1 },
+    { id: "deep", emoji: "🧠", name: "Deep work", kind: "timer", target: 30, unit: "min", p: 12 },
+    { id: "code", emoji: "👾", name: "Coding", kind: "auto", target: 15, unit: "min in Xcode", p: 15 },
+    { id: "clean", emoji: "🧹", name: "Clean room", kind: "check", target: 1, p: 0 },
+  ];
+  const blocks = [
+    { id: "social", name: "Social media", needs: ["Deep work", "Coding"], sites: "reddit.com and 4 more", site: "reddit", keys: 1 },
+    { id: "fun", name: "Entertainment", needs: ["Read", "Deep work", "Coding"], sites: "hotstar.com and 3 more", site: "hotstar", keys: 0 },
+  ];
+  const words = ["No", "One", "Two", "Three", "Four", "Five"];
+  const done = h => h.p >= h.target;
+  const left = () => habits.filter(h => !done(h));
+  const needsLeft = b => b.needs.filter(n => left().some(h => h.name === n));
+  const list = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a.at(-1);
+  const sel = { habitList: "read", blockList: "social" };
+
+  const lockSvg = open => `<svg class="sym ${open ? "open" : ""}" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+    <rect x="4" y="9" width="12" height="9" rx="2"/>
+    <path d="${open ? "M13 9V6.5a3 3 0 0 0-6 0" : "M7 9V6.5a3 3 0 0 1 6 0V9"}" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
+  const check = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg>`;
+
+  function meta(h) {
+    if (h.kind === "check") return done(h) ? "Done today" : "Once a day";
+    if (h.kind === "auto") return `${Math.min(h.p, h.target)} of ${h.target} ${h.unit}, from Screen Time`;
+    return `${h.p} of ${h.target} ${h.unit}`;
+  }
+  function primaryLabel(h) {
+    if (h.kind === "auto") return null;
+    if (h.kind === "check") return done(h) ? "Mark not done" : "Mark done";
+    if (h.kind === "timer") return "Start timer";
+    return `Add ${h.step}`;
+  }
+  function primary(h) {
+    if (h.kind === "check") h.p = done(h) ? 0 : 1;
+    else if (h.kind === "timer") h.p = Math.min(h.target, h.p + 6);
+    else if (h.kind === "count") h.p = Math.min(h.target, h.p + h.step);
+    render();
+  }
+
+  function render() {
+    const habitList = document.getElementById("habitList");
+    habitList.innerHTML = habits.map(h => {
+      const label = primaryLabel(h);
+      const trailing = h.kind === "auto"
+        ? `<span class="status ${done(h) ? "ok" : ""}">${done(h) ? check + "Done" : "Automatic"}</span>`
+        : done(h) && h.kind !== "check" ? `<span class="status ok">${check}Done</span>`
+        : `<button class="btn" data-act="${h.id}" type="button" tabindex="-1">${label}</button>`;
+      return `<div class="row ${done(h) ? "done" : ""}" role="option" data-id="${h.id}" aria-selected="${sel.habitList === h.id}">
+        <span class="emoji" aria-hidden="true">${h.emoji}</span>
+        <div><div class="name">${h.name}</div><div class="meta">${meta(h)}</div>
+          <div class="bar" aria-hidden="true"><i style="width:${Math.min(100, h.p / h.target * 100)}%"></i></div></div>
+        ${trailing}</div>`;
+    }).join("");
+
+    const blockList = document.getElementById("blockList");
+    blockList.innerHTML = blocks.map(b => {
+      const need = needsLeft(b), open = need.length === 0;
+      const status = open ? "Open for the rest of today" : `Locked. Opens after ${list(need)}.`;
+      const trailing = !open && b.keys > 0
+        ? `<button class="btn key" data-key="${b.id}" type="button" tabindex="-1">Use a key, 20 min</button>`
+        : `<span class="meta">${b.sites}</span>`;
+      return `<div class="row" role="option" data-id="${b.id}" aria-selected="${sel.blockList === b.id}">
+        ${lockSvg(open)}
+        <div><div class="name">${b.name}</div><div class="meta">${status}</div></div>
+        ${trailing}</div>`;
+    }).join("");
+
+    const gate = document.getElementById("gate");
+    gate.innerHTML = habits.map(h => `<span style="--f:${Math.min(100, h.p / h.target * 100)}%"></span>`).join("");
+    const l = left();
+    gate.classList.toggle("open", l.length === 0);
+    gate.setAttribute("aria-valuenow", habits.length - l.length);
+    gate.setAttribute("aria-valuemax", habits.length);
+    document.getElementById("gateLabel").textContent = l.length === 0 ? "All 4 habits done" : `${habits.length - l.length} of ${habits.length} habits done`;
+
+    const firstLocked = blocks.find(b => needsLeft(b).length);
+    document.getElementById("headline").textContent = l.length === 0 ? "Everything's open. Nice work."
+      : `${words[l.length]} habit${l.length === 1 ? "" : "s"} until ${firstLocked ? firstLocked.site + " opens" : "you're done"}.`;
+    document.getElementById("leftCount").textContent = l.length || "";
+    document.getElementById("lockCount").textContent = blocks.filter(b => needsLeft(b).length).length || "";
+  }
+
+  // Lists: click selects and focuses; arrows move; Return/Space act; right-click opens the menu.
+  for (const id of ["habitList", "blockList"]) {
+    const el = document.getElementById(id);
+    el.addEventListener("focus", () => el.classList.add("focused"));
+    el.addEventListener("blur", () => el.classList.remove("focused"));
+    el.addEventListener("mousedown", e => {
+      const row = e.target.closest(".row"); if (!row) return;
+      sel[id] = row.dataset.id; el.focus(); render();
+    });
+    el.addEventListener("click", e => {
+      const act = e.target.closest("[data-act]"); if (act) primary(habits.find(h => h.id === act.dataset.act));
+      const key = e.target.closest("[data-key]"); if (key) { blocks.find(b => b.id === key.dataset.key).needs = []; render(); }
+    });
+    el.addEventListener("keydown", e => {
+      const items = id === "habitList" ? habits : blocks;
+      const i = items.findIndex(x => x.id === sel[id]);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        sel[id] = items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))].id; render();
+      } else if ((e.key === "Enter" || e.key === " ") && id === "habitList") {
+        e.preventDefault(); primary(items[i]);
+      }
+    });
+    el.addEventListener("contextmenu", e => {
+      const row = e.target.closest(".row"); if (!row) return;
+      e.preventDefault(); sel[id] = row.dataset.id; el.focus(); render();
+      openMenu(e.clientX, e.clientY, id === "habitList" ? habitMenu(habits.find(h => h.id === row.dataset.id)) : blockMenu());
+    });
+  }
+
+  function habitMenu(h) {
+    const items = [];
+    const label = primaryLabel(h); if (label) items.push([label, () => primary(h)]);
+    if (h.kind !== "auto" && h.p > 0) items.push(["Reset today", () => { h.p = 0; render(); }]);
+    return [...items, "-", ["Edit habit…"], ["Show history"], "-", ["Move up"], ["Move down"], "-", ["Delete habit", null, true]];
+  }
+  const blockMenu = () => [["Use a key"], ["Edit block…"], "-", ["Move up"], ["Move down"], "-", ["Delete block", null, true]];
+
+  const menu = document.getElementById("menu");
+  function openMenu(x, y, items) {
+    menu.innerHTML = items.map((it, i) => it === "-" ? "<hr>" :
+      `<button role="menuitem" data-i="${i}" class="${it[2] ? "danger" : ""}">${it[0]}</button>`).join("");
+    menu.hidden = false;
+    menu.style.left = Math.min(x, innerWidth - 220) + "px"; menu.style.top = Math.min(y, innerHeight - menu.offsetHeight - 8) + "px";
+    menu.onclick = e => { const b = e.target.closest("[data-i]"); if (b) { items[+b.dataset.i][1]?.(); } menu.hidden = true; };
+  }
+  addEventListener("mousedown", e => { if (!menu.contains(e.target)) menu.hidden = true; });
+  addEventListener("keydown", e => { if (e.key === "Escape") menu.hidden = true; });
+
+  // Pages, toolbar title and main action
+  document.querySelectorAll(".nav button").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll(".nav button").forEach(b => b.removeAttribute("aria-current"));
+    btn.setAttribute("aria-current", "page");
+    document.querySelectorAll(".page").forEach(p => p.hidden = p.id !== btn.dataset.page);
+    const name = btn.childNodes[2].textContent.trim();
+    document.getElementById("tbTitle").textContent = name;
+    document.getElementById("newLabel").textContent = btn.dataset.page === "blocks" ? "New Block" : "New Habit";
+  }));
+  document.getElementById("sidebarBtn").addEventListener("click", e => {
+    const hidden = document.getElementById("win").classList.toggle("no-sidebar");
+    e.currentTarget.setAttribute("aria-label", hidden ? "Show sidebar" : "Hide sidebar");
+  });
+
+  // Habits page history strips
+  document.getElementById("historyList").innerHTML = habits.map(h => {
+    const cells = Array.from({ length: 26 * 7 }, (_, i) => {
+      const v = Math.max(0, Math.sin(i * 1.7 + h.name.length) * 0.6 + (i / 182) * 0.7 - 0.25);
+      return `<i style="${v > 0.05 ? `background: color-mix(in srgb, var(--accent) ${Math.round(25 + v * 75)}%, var(--track))` : ""}"></i>`;
+    }).join("");
+    return `<div class="group"><div class="hrow"><span class="name">${h.emoji}&nbsp; ${h.name}</span><span class="meta">${3 + h.name.length % 4} days in a row</span></div><div class="heat">${cells}</div></div>`;
+  }).join("");
+
+  // Demo controls
+  const root = document.documentElement;
+  document.querySelectorAll(".swatch").forEach(s => s.addEventListener("click", () => {
+    document.querySelectorAll(".swatch").forEach(x => x.setAttribute("aria-pressed", x === s));
+    root.style.setProperty("--accent", s.dataset.accent);
+  }));
+  const toggle = (id, attr, on) => document.getElementById(id).addEventListener("click", e => {
+    const v = root.getAttribute(attr) === on ? null : on;
+    v ? root.setAttribute(attr, v) : root.removeAttribute(attr);
+    e.currentTarget.setAttribute("aria-pressed", !!v);
+  });
+  toggle("theme", "data-theme", "dark");
+  toggle("contrast", "data-contrast", "more");
+  if (matchMedia("(prefers-color-scheme: dark)").matches) document.getElementById("theme").click();
+  const sizes = [1, 1.25, 1.5];
+  document.getElementById("size").addEventListener("click", e => {
+    const next = sizes[(sizes.indexOf(+root.style.getPropertyValue("--scale") || 1) + 1) % sizes.length];
+    root.style.setProperty("--scale", next);
+    e.currentTarget.textContent = `Text size ${next * 100}%`;
+  });
+  render();
+</script>
+</body>
+</html>
